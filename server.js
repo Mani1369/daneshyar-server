@@ -3,25 +3,25 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const axios = require('axios'); // اضافه شد برای ارتباط با هوش مصنوعی
 
 const app = express();
 const port = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' })); // افزایش حجم برای ارسال عکس در آینده
 
 // ==========================================
 // اتصال به دیتابیس MongoDB
 // ==========================================
-// به جای <db_password> رمز واقعی خودت رو بذار (اگر از Env Var استفاده نکنی)
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://manif125837_db_user:<db_password>@cluster0.qvqy5wo.mongodb.net/daneshyar?retryWrites=true&w=majority';
+const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://manif125837_db_user:رمز_خودت@cluster0.qvqy5wo.mongodb.net/daneshyar?retryWrites=true&w=majority';
 
 mongoose.connect(MONGO_URI)
   .then(() => console.log('✅ Connected to MongoDB'))
   .catch(err => console.error('❌ MongoDB connection error:', err));
 
 // ==========================================
-// مدل کاربر برای دیتابیس
+// مدل کاربر
 // ==========================================
 const userSchema = new mongoose.Schema({
   firstName: String,
@@ -72,39 +72,21 @@ app.get('/api/all-courses', (req, res) => {
 });
 
 // ==========================================
-// مسیرهای ثبت‌نام و ورود (متصل به دیتابیس)
+// مسیرهای ثبت‌نام و ورود
 // ==========================================
 app.post('/api/register', async (req, res) => {
   try {
     const { firstName, lastName, studentId, email, password } = req.body;
-
-    // چک کردن اینکه کاربر قبلا ثبت‌نام نکرده باشه
     const existingUser = await User.findOne({ studentId });
     if (existingUser) {
       return res.status(400).json({ message: 'این شماره دانشجویی قبلا ثبت شده است' });
     }
-
-    // ساخت کاربر جدید در دیتابیس
-    const newUser = await User.create({
-      firstName,
-      lastName,
-      studentId,
-      email,
-      password
-    });
-
+    const newUser = await User.create({ firstName, lastName, studentId, email, password });
     res.status(200).json({
       message: 'ثبت‌نام با موفقیت انجام شد',
-      user: {
-        id: newUser._id,
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        studentId: newUser.studentId,
-        email: newUser.email
-      }
+      user: { id: newUser._id.toString(), firstName: newUser.firstName, lastName: newUser.lastName, studentId: newUser.studentId, email: newUser.email }
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'خطا در سرور' });
   }
 });
@@ -112,27 +94,45 @@ app.post('/api/register', async (req, res) => {
 app.post('/api/login', async (req, res) => {
   try {
     const { studentId, password } = req.body;
-
-    // پیدا کردن کاربر در دیتابیس
     const user = await User.findOne({ studentId, password });
-
     if (!user) {
       return res.status(401).json({ message: 'اطلاعات وارد شده صحیح نیست' });
     }
-
     res.status(200).json({
       message: 'ورود با موفقیت انجام شد',
-      user: {
-        id: user._id,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        studentId: user.studentId,
-        email: user.email
-      }
+      user: { id: user._id.toString(), firstName: user.firstName, lastName: user.lastName, studentId: user.studentId, email: user.email }
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'خطا در سرور' });
+  }
+});
+
+// ==========================================
+// مسیر جدید: ارتباط با هوش مصنوعی (پروکسی امن)
+// ==========================================
+app.post('/api/chat', async (req, res) => {
+  try {
+    const apiKey = process.env.AI_API_KEY; // گرفتن کلید از Environment Render
+    if (!apiKey) {
+      return res.status(500).json({ error: 'AI API Key is not configured on server.' });
+    }
+
+    // دریافت اطلاعات از اپلیکیشن اندروید و ارسال به GapGPT
+    const response = await axios.post('https://api.gapgpt.app/v1/chat/completions', req.body, {
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    // برگرداندن جواب هوش مصنوعی به اپلیکیشن
+    res.status(200).json(response.data);
+  } catch (error) {
+    console.error('AI API Error:', error.response ? error.response.data : error.message);
+    res.status(error.response ? error.response.status : 500).json({ 
+      error: 'خطا در ارتباط با هوش مصنوعی',
+      details: error.response ? error.response.data : error.message
+    });
   }
 });
 
