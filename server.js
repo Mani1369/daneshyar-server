@@ -3,18 +3,18 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
-const axios = require('axios'); // اضافه شد برای ارتباط با هوش مصنوعی
+const axios = require('axios'); 
 
 const app = express();
 const port = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '50mb' })); // افزایش حجم برای ارسال عکس در آینده
+app.use(express.json({ limit: '50mb' })); 
 
 // ==========================================
 // اتصال به دیتابیس MongoDB
 // ==========================================
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://manif125837_db_user:رمز_خودت@cluster0.qvqy5wo.mongodb.net/daneshyar?retryWrites=true&w=majority';
+const MONGO_URI = process.env.MONGO_URI;
 
 mongoose.connect(MONGO_URI)
   .then(() => console.log('✅ Connected to MongoDB'))
@@ -108,24 +108,25 @@ app.post('/api/login', async (req, res) => {
 });
 
 // ==========================================
-// مسیر جدید: ارتباط با هوش مصنوعی (پروکسی امن)
+// مسیر ارتباط با هوش مصنوعی (OpenRouter)
 // ==========================================
 app.post('/api/chat', async (req, res) => {
   try {
-    const apiKey = process.env.AI_API_KEY; // گرفتن کلید از Environment Render
+    const apiKey = process.env.OPENROUTER_API_KEY; // متغیر جدید
     if (!apiKey) {
-      return res.status(500).json({ error: 'AI API Key is not configured on server.' });
+      return res.status(500).json({ error: 'OpenRouter API Key is not configured on server.' });
     }
 
-    // دریافت اطلاعات از اپلیکیشن اندروید و ارسال به GapGPT
-    const response = await axios.post('https://api.gapgpt.app/v1/chat/completions', req.body, {
+    // ارسال درخواست به OpenRouter
+    const response = await axios.post('https://openrouter.ai/api/v1/chat/completions', req.body, {
       headers: {
         'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://daneshyar-api.onrender.com',
+        'X-Title': 'Daneshyar App'
       }
     });
 
-    // برگرداندن جواب هوش مصنوعی به اپلیکیشن
     res.status(200).json(response.data);
   } catch (error) {
     console.error('AI API Error:', error.response ? error.response.data : error.message);
